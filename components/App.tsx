@@ -14,6 +14,18 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-center text-sm tracking-[0.4em]">VISION 2027</h1>{children}</main>;
 }
 
+// Screen lock after wrong codes. It guards this screen only; Supabase applies its own server limits.
+const TRIES = 3, LOCK_MIN = 15, KEY = "signin-lock";
+const readLock = (): { n: number; until: number } => { try { return JSON.parse(localStorage.getItem(KEY) ?? "") ; } catch { return { n: 0, until: 0 }; } };
+const writeLock = (v: { n: number; until: number }) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+const lockedFor = () => Math.max(0, Math.ceil((readLock().until - Date.now()) / 60000));
+const clearTries = () => writeLock({ n: 0, until: 0 });
+function recordMiss() {
+  const n = readLock().n + 1;
+  writeLock(n >= TRIES ? { n: 0, until: Date.now() + LOCK_MIN * 60000 } : { n, until: 0 });
+  return Math.max(0, TRIES - n);
+}
+
 function Auth({ recovering, done }: { recovering: boolean; done: () => void }) {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [msg, setMsg] = useState("");
@@ -24,13 +36,19 @@ function Auth({ recovering, done }: { recovering: boolean; done: () => void }) {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         const email = String(f.get("email")), password = String(f.get("password"));
+        const wait = lockedFor();
+        if (!recovering && mode === "in" && wait) return setMsg(`Locked after ${TRIES} wrong codes. Try again in ${wait} min.`);
         setBusy(true); setMsg("");
         if (recovering) {
           const { error } = await supabase!.auth.updateUser({ password });
           if (error) setMsg(error.message); else done();
         } else if (mode === "in") {
           const { error } = await supabase!.auth.signInWithPassword({ email, password });
-          if (error) setMsg(error.message);
+          if (!error) clearTries();
+          else if (error.code === "invalid_credentials") {
+            const left = recordMiss();
+            setMsg(left ? `Wrong email or code. ${left} ${left === 1 ? "try" : "tries"} left.` : `Locked after ${TRIES} wrong codes. Try again in ${LOCK_MIN} min.`);
+          } else setMsg(error.message);
         } else {
           const { data, error } = await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
           setMsg(error ? error.message : data.session ? "" : "Check your email to confirm, then sign in.");
@@ -38,8 +56,8 @@ function Auth({ recovering, done }: { recovering: boolean; done: () => void }) {
         setBusy(false);
       }}>
         {!recovering && <input name="email" type="email" required autoComplete="email" placeholder="Email" aria-label="Email" className="field w-full" />}
-        <input name="password" type="password" required minLength={8} autoComplete={mode === "in" && !recovering ? "current-password" : "new-password"} placeholder={recovering ? "New password" : "Password (8+ characters)"} aria-label="Password" className="field w-full" />
-        <button disabled={busy} className="btn w-full">{recovering ? "Set new password" : mode === "in" ? "Sign in" : "Create account"}</button>
+        <input name="password" type="password" required minLength={6} inputMode="numeric" autoComplete={mode === "in" && !recovering ? "current-password" : "new-password"} placeholder={recovering ? "New 6-digit code" : "6-digit code"} aria-label="Code" className="field w-full" />
+        <button disabled={busy} className="btn w-full">{recovering ? "Set new code" : mode === "in" ? "Sign in" : "Create account"}</button>
         {msg && <p role="alert" className="text-sm text-muted">{msg}</p>}
       </form>
       {!recovering && <div className="mt-4 flex justify-between text-sm text-muted">
@@ -49,7 +67,7 @@ function Auth({ recovering, done }: { recovering: boolean; done: () => void }) {
           if (!email) return setMsg("Type your email first.");
           const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
           setMsg(error ? error.message : "If that account exists, a reset link is on its way.");
-        }}>Forgot password</button>
+        }}>Forgot code</button>
       </div>}
     </Card></Shell>
   );
