@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@theme inline {
+  --color-bg: var(--bg); --color-card: var(--card); --color-line: var(--line); --color-muted: var(--mute); --color-accent: var(--acc); --color-fg: var(--fg);
+}
+:root { --bg:#0b0b0c; --card:#161618; --line:#2a2a2e; --mute:#96949a; --acc:#e9e4da; --fg:#f4f1ea; color-scheme: dark; }
+:root[data-theme="light"] { --bg:#f4f1ea; --card:#fffdf9; --line:#e2ddd2; --mute:#6d6a64; --acc:#1b1b1d; --fg:#141415; color-scheme: light; }
+body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; }
+button { cursor: pointer; }
+.field { background: var(--bg); border: 1px solid var(--line); border-radius: .9rem; padding: .7rem .9rem; font-size: 16px; color: var(--fg); margin-top: .2rem; }
+.btn { border-radius: 999px; background: var(--acc); color: var(--bg); padding: .7rem 1.3rem; font-weight: 600; font-size: .9rem; }
+.btn:disabled { opacity: .5; }
+.safe { padding-bottom: env(safe-area-inset-bottom); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
